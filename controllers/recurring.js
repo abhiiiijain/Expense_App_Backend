@@ -5,21 +5,7 @@ const { HttpError } = require("../utils/HttpError");
 const asyncHandler = require("../middleware/asyncHandler");
 const { roundMoney } = require("../utils/validation");
 const { bumpDataVersion } = require("../utils/dataVersion");
-
-const ALLOWED_EXPENSE = {
-  "Mutual Funds": "Savings & Investments",
-  Subscriptions: "Entertainment",
-  "Cloud & Hosting": "Education & Work",
-};
-
-const ALLOWED_INCOME = {
-  "Monthly Salary": "Salary",
-  Commission: "Business & Freelance",
-};
-
-function allowedMap(type) {
-  return type === "income" ? ALLOWED_INCOME : ALLOWED_EXPENSE;
-}
+const { ALLOWED_INCOME, allowedMap, escapeRegex } = require("../utils/recurringEligible");
 
 function serialize(row) {
   return {
@@ -34,12 +20,13 @@ function serialize(row) {
     dueDay: row.dueDay,
     lastFulfilledMonthKey: row.lastFulfilledMonthKey || null,
     active: Boolean(row.active),
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
   };
 }
 
-function parseDueDay(value) {
+function parseDueDay(value, { optionalDefault } = {}) {
+  if ((value === undefined || value === null || value === "") && optionalDefault != null) {
+    return { day: optionalDefault };
+  }
   const day = Number(value);
   if (!Number.isInteger(day) || day < 1 || day > 28) {
     return { error: "Due day must be a day from 1 to 28" };
@@ -72,7 +59,10 @@ exports.createRecurring = asyncHandler(async (req, res) => {
   const icon = String(req.body.icon || "").trim() || defaultIcon;
   const accountId = String(req.body.accountId || "").trim();
   const amount = roundMoney(req.body.amount);
-  const due = parseDueDay(req.body.dueDay);
+  // Income reminders fire from month start; dueDay is only a stored default (1).
+  const due = parseDueDay(req.body.dueDay, {
+    optionalDefault: type === "income" ? 1 : undefined,
+  });
 
   if (!title) throw new HttpError(400, "Title is required");
   if (!allowed[subcategory]) {
@@ -96,7 +86,7 @@ exports.createRecurring = asyncHandler(async (req, res) => {
     type,
     subcategory,
     accountId,
-    title: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+    title: new RegExp(`^${escapeRegex(title)}$`, "i"),
   })
     .select("_id")
     .lean();

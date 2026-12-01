@@ -5,14 +5,16 @@ const Income = require("../models/Income");
 const User = require("../models/User");
 const RecurringExpense = require("../models/RecurringExpense");
 const { bumpDataVersion } = require("../utils/dataVersion");
+const {
+  escapeRegex,
+  expenseSubcategories,
+  incomeSubcategories,
+} = require("../utils/recurringEligible");
 
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function monthKeyUtc(date) {
+/** Match FE getMonthKey (local calendar month). */
+function monthKeyLocal(date) {
   const d = new Date(date);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function pickDueDay(list) {
@@ -67,7 +69,7 @@ async function detectFromRows({ userId, rows, type, defaultIcon, created }) {
       icon: last.icon || defaultIcon,
       accountId: last.accountId,
       dueDay,
-      lastFulfilledMonthKey: monthKeyUtc(last.date),
+      lastFulfilledMonthKey: monthKeyLocal(last.date),
       active: true,
     });
     created.push({
@@ -95,7 +97,7 @@ async function detectFromRows({ userId, rows, type, defaultIcon, created }) {
 
   const expenses = await Expense.find({
     userId,
-    subcategory: { $in: ["Mutual Funds", "Subscriptions", "Cloud & Hosting"] },
+    subcategory: { $in: expenseSubcategories() },
   })
     .select("title amount category subcategory icon accountId date")
     .sort({ date: 1 })
@@ -111,7 +113,7 @@ async function detectFromRows({ userId, rows, type, defaultIcon, created }) {
 
   const incomes = await Income.find({
     userId,
-    subcategory: { $in: ["Monthly Salary", "Commission"] },
+    subcategory: { $in: incomeSubcategories() },
   })
     .select("title amount category subcategory icon accountId date")
     .sort({ date: 1 })
