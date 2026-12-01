@@ -1,6 +1,7 @@
 require("dotenv").config({ path: ".env.development" });
 const mongoose = require("mongoose");
 const Expense = require("../models/Expense");
+const Income = require("../models/Income");
 const User = require("../models/User");
 const RecurringExpense = require("../models/RecurringExpense");
 const { bumpDataVersion } = require("../utils/dataVersion");
@@ -14,22 +15,20 @@ function monthKeyUtc(date) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-(async () => {
-  await mongoose.connect(process.env.MONGO_URL);
-  const user = await User.findOne({ email: "abhi@spendwise.com" }).select("_id").lean();
-  const userId = user._id;
+function pickDueDay(list) {
+  const days = list.map((row) => Math.min(28, Math.max(1, new Date(row.date).getUTCDate())));
+  const freq = {};
+  for (const day of days) freq[day] = (freq[day] || 0) + 1;
+  return Number(
+    Object.entries(freq).sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))[0][0]
+  );
+}
 
-  const rows = await Expense.find({
-    userId,
-    subcategory: { $in: ["Mutual Funds", "Subscriptions", "Cloud & Hosting"] },
-  })
-    .select("title amount category subcategory icon accountId date")
-    .sort({ date: 1 })
-    .lean();
-
+async function detectFromRows({ userId, rows, type, defaultIcon, created }) {
   const groups = new Map();
   for (const row of rows) {
     const key = [
+      type,
       String(row.subcategory),
       String(row.accountId),
       String(row.title || "")
@@ -40,48 +39,39 @@ function monthKeyUtc(date) {
     groups.get(key).push(row);
   }
 
-  const created = [];
   for (const [, list] of groups) {
     if (list.length < 2) continue;
     const last = list[list.length - 1];
-    const days = list.map((row) => new Date(row.date).getUTCDate());
-    const freq = {};
-    for (const day of days) freq[day] = (freq[day] || 0) + 1;
-    const dueDay = Math.min(
-      28,
-      Math.max(
-        1,
-        Number(
-          Object.entries(freq).sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))[0][0]
-        )
-      )
-    );
+    const dueDay = pickDueDay(list);
 
     const existing = await RecurringExpense.findOne({
       userId,
       active: true,
+      type,
       subcategory: last.subcategory,
       accountId: last.accountId,
       title: new RegExp(`^${escapeRegex(last.title)}$`, "i"),
     }).lean();
     if (existing) {
-      created.push({ skipped: true, title: last.title, id: String(existing._id) });
+      created.push({ skipped: true, type, title: last.title, id: String(existing._id) });
       continue;
     }
 
     const row = await RecurringExpense.create({
       userId,
+      type,
       title: last.title,
       amount: Number(last.amount),
       category: last.category,
       subcategory: last.subcategory,
-      icon: last.icon || "📈",
+      icon: last.icon || defaultIcon,
       accountId: last.accountId,
       dueDay,
       lastFulfilledMonthKey: monthKeyUtc(last.date),
       active: true,
     });
     created.push({
+      type,
       title: row.title,
       amount: row.amount,
       dueDay: row.dueDay,
@@ -89,10 +79,55 @@ function monthKeyUtc(date) {
       id: String(row._id),
     });
   }
+}
+
+(async () => {
+  await mongoose.connect(process.env.MONGO_URL);
+  const user = await User.findOne({ email: "abhi@spendwise.com" }).select("_id").lean();
+  const userId = user._id;
+  const created = [];
+
+  // Existing reminders predating `type` stay expense.
+  await RecurringExpense.updateMany(
+    { userId, type: { $exists: false } },
+    { $set: { type: "expense" } }
+  );
+
+  const expenses = await Expense.find({
+    userId,
+    subcategory: { $in: ["Mutual Funds", "Subscriptions", "Cloud & Hosting"] },
+  })
+    .select("title amount category subcategory icon accountId date")
+    .sort({ date: 1 })
+    .lean();
+
+  await detectFromRows({
+    userId,
+    rows: expenses,
+    type: "expense",
+    defaultIcon: "📈",
+    created,
+  });
+
+  const incomes = await Income.find({
+    userId,
+    subcategory: { $in: ["Monthly Salary", "Commission"] },
+  })
+    .select("title amount category subcategory icon accountId date")
+    .sort({ date: 1 })
+    .lean();
+
+  await detectFromRows({
+    userId,
+    rows: incomes,
+    type: "income",
+    defaultIcon: "💼",
+    created,
+  });
 
   await bumpDataVersion(userId);
   const active = await RecurringExpense.find({ userId, active: true })
-    .select("title amount dueDay lastFulfilledMonthKey subcategory")
+    .select("type title amount dueDay lastFulfilledMonthKey subcategory")
     .lean();
   console.log(JSON.stringify({ created, active }, null, 2));
   await mongoose.disconnect();

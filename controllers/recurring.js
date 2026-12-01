@@ -6,15 +6,25 @@ const asyncHandler = require("../middleware/asyncHandler");
 const { roundMoney } = require("../utils/validation");
 const { bumpDataVersion } = require("../utils/dataVersion");
 
-const ALLOWED = {
+const ALLOWED_EXPENSE = {
   "Mutual Funds": "Savings & Investments",
   Subscriptions: "Entertainment",
   "Cloud & Hosting": "Education & Work",
 };
 
+const ALLOWED_INCOME = {
+  "Monthly Salary": "Salary",
+  Commission: "Business & Freelance",
+};
+
+function allowedMap(type) {
+  return type === "income" ? ALLOWED_INCOME : ALLOWED_EXPENSE;
+}
+
 function serialize(row) {
   return {
     id: String(row._id),
+    type: row.type === "income" ? "income" : "expense",
     title: row.title,
     amount: row.amount,
     category: row.category,
@@ -37,6 +47,13 @@ function parseDueDay(value) {
   return { day };
 }
 
+function parseType(value, subcategory) {
+  const raw = String(value || "").trim().toLowerCase();
+  if (raw === "income" || raw === "expense") return raw;
+  if (ALLOWED_INCOME[subcategory]) return "income";
+  return "expense";
+}
+
 exports.listRecurring = asyncHandler(async (req, res) => {
   const activeOnly = String(req.query.active || "true") !== "false";
   const filter = { userId: req.userId };
@@ -49,16 +66,19 @@ exports.createRecurring = asyncHandler(async (req, res) => {
   const title = String(req.body.title || "").trim();
   const subcategory = String(req.body.subcategory || "").trim();
   const category = String(req.body.category || "").trim();
-  const icon = String(req.body.icon || "").trim() || "📈";
+  const type = parseType(req.body.type, subcategory);
+  const allowed = allowedMap(type);
+  const defaultIcon = type === "income" ? "💼" : "📈";
+  const icon = String(req.body.icon || "").trim() || defaultIcon;
   const accountId = String(req.body.accountId || "").trim();
   const amount = roundMoney(req.body.amount);
   const due = parseDueDay(req.body.dueDay);
 
   if (!title) throw new HttpError(400, "Title is required");
-  if (!ALLOWED[subcategory]) {
+  if (!allowed[subcategory]) {
     throw new HttpError(400, "This subcategory can't be set as monthly");
   }
-  if (category !== ALLOWED[subcategory]) {
+  if (category !== allowed[subcategory]) {
     throw new HttpError(400, "Category does not match subcategory");
   }
   if (amount === null || amount < 0.01) throw new HttpError(400, "Amount must be greater than 0");
@@ -73,6 +93,7 @@ exports.createRecurring = asyncHandler(async (req, res) => {
   const existing = await RecurringExpense.findOne({
     userId: req.userId,
     active: true,
+    type,
     subcategory,
     accountId,
     title: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
@@ -83,12 +104,12 @@ exports.createRecurring = asyncHandler(async (req, res) => {
     throw new HttpError(400, "A monthly reminder for this already exists");
   }
 
-  // Prefer client monthKey (expense month); else leave null so due logic can fire.
   const fulfilled = String(req.body.lastFulfilledMonthKey || "").trim();
   const lastFulfilledMonthKey = /^\d{4}-\d{2}$/.test(fulfilled) ? fulfilled : null;
 
   const row = await RecurringExpense.create({
     userId: req.userId,
+    type,
     title,
     amount,
     category,

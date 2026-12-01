@@ -7,6 +7,12 @@ const RecurringExpenseSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    type: {
+      type: String,
+      enum: ["expense", "income"],
+      default: "expense",
+      required: true,
+    },
     title: {
       type: String,
       required: true,
@@ -59,7 +65,7 @@ const RecurringExpenseSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-RecurringExpenseSchema.index({ userId: 1, active: 1 });
-RecurringExpenseSchema.index({ userId: 1, subcategory: 1, accountId: 1, title: 1 });
+RecurringExpenseSchema.index({ userId: 1, active: 1, type: 1 });
+RecurringExpenseSchema.index({ userId: 1, type: 1, subcategory: 1, accountId: 1, title: 1 });
 
 module.exports = mongoose.model("RecurringExpense", RecurringExpenseSchema);
