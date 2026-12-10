@@ -9,6 +9,13 @@ const { RESALE_INVENTORY_SUBCATEGORY } = require("../utils/consumption");
 const { RESALE_INCOME_SUBCATEGORY } = require("../utils/resaleSales");
 const { REFUND_SUBCATEGORY } = require("../utils/spendRefunds");
 const { findRefundableExpense, assertRefundFits } = require("../utils/refundLinkGuard");
+const {
+  syncBillPaymentCashback,
+  deleteBillPaymentCashback,
+  assertBillCashbackTarget,
+  linkedCashbackAmount,
+  isBillPaymentCashbackIncome,
+} = require("../utils/billPaymentCashback");
 const { bumpDataVersion } = require("../utils/dataVersion");
 const mongoose = require("mongoose");
 
@@ -84,6 +91,15 @@ async function withIncomeLinks(userId, data, options) {
   return withRefundLink(userId, await withResaleLink(userId, data), options);
 }
 
+function assertMutableIncome(record) {
+  if (isBillPaymentCashbackIncome(record)) {
+    throw new HttpError(
+      403,
+      "Bill payment cashback is managed from the card bill payment — edit cashback there"
+    );
+  }
+}
+
 function createTransactionController(Model, allowedCategories, subcategoryMap) {
   return {
     add: asyncHandler(async (req, res) => {
@@ -99,11 +115,31 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
       }
 
       await assertAccountOwned(req.userId, result.data.accountId);
-      const payload = await withSettlesAccount(req.userId, result.data);
+      const { paymentCashback, ...validated } = result.data;
+      const payload = await withSettlesAccount(req.userId, validated);
       const recordPayload =
         Model.modelName === "Income" ? await withIncomeLinks(req.userId, payload) : payload;
 
+      let creditAccountId = null;
+      if (Model.modelName === "Expense" && paymentCashback !== undefined) {
+        creditAccountId = await assertBillCashbackTarget(
+          req.userId,
+          recordPayload,
+          paymentCashback
+        );
+      }
+
       const record = await Model.create(recordPayload);
+      if (Model.modelName === "Expense" && paymentCashback !== undefined) {
+        try {
+          await syncBillPaymentCashback(req.userId, record, paymentCashback, {
+            creditAccountId,
+          });
+        } catch (error) {
+          await Model.deleteOne({ _id: record._id, userId: req.userId });
+          throw error;
+        }
+      }
       await bumpDataVersion(req.userId);
       return res.status(201).json(record);
     }),
@@ -111,6 +147,14 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
     update: asyncHandler(async (req, res) => {
       const { id } = req.params;
       assertObjectId(id);
+
+      if (Model.modelName === "Income") {
+        const existing = await Model.findOne(ownerFilter(req, id)).select("billCashbackOfExpenseId");
+        if (!existing) {
+          throw new HttpError(404, "Record not found");
+        }
+        assertMutableIncome(existing);
+      }
 
       const result = validateTransactionBody(
         req.body,
@@ -124,7 +168,8 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
       }
 
       await assertAccountOwned(req.userId, result.data.accountId);
-      const payload = await withSettlesAccount(req.userId, result.data);
+      const { paymentCashback, ...validated } = result.data;
+      const payload = await withSettlesAccount(req.userId, validated);
       const recordPayload =
         Model.modelName === "Income"
           ? await withIncomeLinks(req.userId, payload, { excludeIncomeId: id })
@@ -155,6 +200,24 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
         update.$unset = { ...(update.$unset || {}), resaleOfExpenseId: 1 };
       }
 
+      let cashbackToApply = paymentCashback;
+      let creditAccountId = null;
+      if (Model.modelName === "Expense") {
+        if (
+          cashbackToApply === undefined &&
+          subcategory === CARD_PAYMENT_SUBCATEGORY
+        ) {
+          cashbackToApply = await linkedCashbackAmount(req.userId, id);
+        }
+        if (cashbackToApply != null) {
+          creditAccountId = await assertBillCashbackTarget(
+            req.userId,
+            recordPayload,
+            cashbackToApply
+          );
+        }
+      }
+
       const record = await Model.findOneAndUpdate(
         {
           ...ownerFilter(req, id),
@@ -172,6 +235,16 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
         throw new HttpError(403, editWindowErrorMessage("edited"));
       }
 
+      if (Model.modelName === "Expense") {
+        if (record.subcategory !== CARD_PAYMENT_SUBCATEGORY) {
+          await deleteBillPaymentCashback(req.userId, record._id);
+        } else if (cashbackToApply != null) {
+          await syncBillPaymentCashback(req.userId, record, cashbackToApply, {
+            creditAccountId,
+          });
+        }
+      }
+
       await bumpDataVersion(req.userId);
       return res.status(200).json(record);
     }),
@@ -179,6 +252,14 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
     delete: asyncHandler(async (req, res) => {
       const { id } = req.params;
       assertObjectId(id);
+
+      if (Model.modelName === "Income") {
+        const existing = await Model.findOne(ownerFilter(req, id)).select("billCashbackOfExpenseId");
+        if (!existing) {
+          throw new HttpError(404, "Record not found");
+        }
+        assertMutableIncome(existing);
+      }
 
       const record = await Model.findOneAndDelete({
         ...ownerFilter(req, id),
@@ -191,6 +272,10 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
           throw new HttpError(404, "Record not found");
         }
         throw new HttpError(403, editWindowErrorMessage("deleted"));
+      }
+
+      if (Model.modelName === "Expense") {
+        await deleteBillPaymentCashback(req.userId, record._id);
       }
 
       await bumpDataVersion(req.userId);

@@ -21,7 +21,7 @@
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5"
+    "mongoose": "^9.13.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -32,6 +32,9 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "overrides": {
+    "qs": "^6.17.2"
   },
   "nodemonConfig": {
     "ext": "js,json"

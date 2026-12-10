@@ -8,7 +8,9 @@ function isQuietPath(path) {
     QUIET_PATHS.has(path) ||
     path.endsWith("/health") ||
     path.endsWith("/ping") ||
-    path.endsWith("/keepalive")
+    path.endsWith("/keepalive") ||
+    // Dashboard stamp poll — high frequency; only surface failures
+    path.endsWith("/transactions/sync")
   );
 }
 
@@ -41,11 +43,15 @@ function requestLogger(req, res, next) {
 
     if (res.statusCode >= 400) {
       logger.warn("request.completed", payload);
-    } else if (isQuietPath(path)) {
-      logger.debug("request.completed", payload);
-    } else {
-      logger.info("request.completed", payload);
+      return;
     }
+
+    // Heartbeats / polls: skip success logs entirely (even at LOG_LEVEL=debug)
+    if (isQuietPath(path)) {
+      return;
+    }
+
+    logger.info("request.completed", payload);
   });
 
   next();

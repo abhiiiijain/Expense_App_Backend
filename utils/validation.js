@@ -1,6 +1,7 @@
 const taxonomy = require("./taxonomy.json");
 const mongoose = require("mongoose");
 const { CARD_PAYMENT_SUBCATEGORY } = require("./creditCardPayments");
+const { parsePaymentCashback } = require("./billPaymentCashback");
 
 const EXPENSE_CATEGORIES = taxonomy.expenseCategories;
 const INCOME_CATEGORIES = taxonomy.incomeCategories;
@@ -50,6 +51,7 @@ function validateTransactionBody(body, userId, allowedCategories, subcategoryMap
     settlesAccountId,
     refundOfExpenseId,
     resaleOfExpenseId,
+    paymentCashback,
   } = body;
 
   if (!userId || !title || !category || !subcategory || !icon || !accountId) {
@@ -112,6 +114,18 @@ function validateTransactionBody(body, userId, allowedCategories, subcategoryMap
       ? resaleOfExpenseId
       : undefined;
 
+  const cashbackProvided =
+    trimmedSubcategory === CARD_PAYMENT_SUBCATEGORY &&
+    Object.prototype.hasOwnProperty.call(body, "paymentCashback");
+  let cashbackAmount = 0;
+  if (cashbackProvided) {
+    const cashback = parsePaymentCashback(paymentCashback);
+    if (cashback.error) {
+      return { error: cashback.error };
+    }
+    cashbackAmount = cashback.amount;
+  }
+
   return {
     data: {
       userId,
@@ -125,6 +139,7 @@ function validateTransactionBody(body, userId, allowedCategories, subcategoryMap
       ...(settles ? { settlesAccountId: settles } : {}),
       ...(refundOf ? { refundOfExpenseId: refundOf } : {}),
       ...(resaleOf ? { resaleOfExpenseId: resaleOf } : {}),
+      ...(cashbackProvided ? { paymentCashback: cashbackAmount } : {}),
     },
   };
 }
