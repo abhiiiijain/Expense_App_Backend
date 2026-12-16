@@ -49,7 +49,6 @@ const AccountSchema = new mongoose.Schema(
 );
 
 AccountSchema.index({ userId: 1, name: 1 }, { unique: true });
-AccountSchema.index({ userId: 1, updatedAt: -1 });
 
 const Account = mongoose.model("Account", AccountSchema);
 Account.ACCOUNT_TYPES = ACCOUNT_TYPES;

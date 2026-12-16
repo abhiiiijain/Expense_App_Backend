@@ -3,9 +3,10 @@ const RecurringExpense = require("../models/RecurringExpense");
 const Account = require("../models/Account");
 const { HttpError } = require("../utils/HttpError");
 const asyncHandler = require("../middleware/asyncHandler");
-const { roundMoney } = require("../utils/validation");
+const { roundMoney } = require("../utils/money");
 const { bumpDataVersion } = require("../utils/dataVersion");
-const { ALLOWED_INCOME, allowedMap, escapeRegex } = require("../utils/recurringEligible");
+const { ALLOWED_INCOME, allowedMap } = require("../utils/recurringEligible");
+const { escapeRegex } = require("../utils/escapeRegex");
 
 function serialize(row) {
   return {

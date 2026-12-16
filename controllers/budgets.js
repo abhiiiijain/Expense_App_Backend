@@ -1,7 +1,8 @@
 const Budget = require("../models/Budget");
 const { HttpError } = require("../utils/HttpError");
 const asyncHandler = require("../middleware/asyncHandler");
-const { EXPENSE_CATEGORIES, roundMoney } = require("../utils/validation");
+const { EXPENSE_CATEGORIES } = require("../utils/validation");
+const { roundMoney } = require("../utils/money");
 const { bumpDataVersion } = require("../utils/dataVersion");
 
 exports.listBudgets = asyncHandler(async (req, res) => {

@@ -5,8 +5,14 @@ const { editWindowCutoff, editWindowErrorMessage } = require("../utils/editWindo
 const { assertAccountOwned } = require("../utils/accountAccess");
 const Account = require("../models/Account");
 const { CARD_PAYMENT_SUBCATEGORY } = require("../utils/creditCardPayments");
-const { RESALE_INVENTORY_SUBCATEGORY } = require("../utils/consumption");
-const { RESALE_INCOME_SUBCATEGORY } = require("../utils/resaleSales");
+const {
+  RESALE_INVENTORY_SUBCATEGORY,
+  STOCKS_SUBCATEGORY,
+} = require("../utils/consumption");
+const {
+  RESALE_INCOME_SUBCATEGORY,
+  CAPITAL_GAINS_SUBCATEGORY,
+} = require("../utils/resaleSales");
 const { REFUND_SUBCATEGORY } = require("../utils/spendRefunds");
 const { findRefundableExpense, assertRefundFits } = require("../utils/refundLinkGuard");
 const {
@@ -50,22 +56,33 @@ function ownerFilter(req, id) {
 }
 
 async function withResaleLink(userId, data) {
-  if (data.subcategory !== RESALE_INCOME_SUBCATEGORY) {
+  const isResale = data.subcategory === RESALE_INCOME_SUBCATEGORY;
+  const isCapitalGains = data.subcategory === CAPITAL_GAINS_SUBCATEGORY;
+  if (!isResale && !isCapitalGains) {
     const next = { ...data };
     delete next.resaleOfExpenseId;
     return next;
   }
   if (!data.resaleOfExpenseId) {
-    throw new HttpError(400, "Select which stock this resale is from");
+    throw new HttpError(
+      400,
+      isResale
+        ? "Select which stock this resale is from"
+        : "Select which stock purchase this sale is from"
+    );
   }
+  const lotSubcategory = isResale ? RESALE_INVENTORY_SUBCATEGORY : STOCKS_SUBCATEGORY;
   const Expense = require("../models/Expense");
   const lot = await Expense.exists({
     _id: data.resaleOfExpenseId,
     userId,
-    subcategory: RESALE_INVENTORY_SUBCATEGORY,
+    subcategory: lotSubcategory,
   });
   if (!lot) {
-    throw new HttpError(400, "Resale stock not found");
+    throw new HttpError(
+      400,
+      isResale ? "Resale stock not found" : "Stock purchase not found"
+    );
   }
   return data;
 }
@@ -98,6 +115,15 @@ function assertMutableIncome(record) {
       "Bill payment cashback is managed from the card bill payment — edit cashback there"
     );
   }
+}
+
+async function assertIncomeCanMutate(Model, req, id) {
+  if (Model.modelName !== "Income") return;
+  const existing = await Model.findOne(ownerFilter(req, id)).select("billCashbackOfExpenseId");
+  if (!existing) {
+    throw new HttpError(404, "Record not found");
+  }
+  assertMutableIncome(existing);
 }
 
 function createTransactionController(Model, allowedCategories, subcategoryMap) {
@@ -147,14 +173,7 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
     update: asyncHandler(async (req, res) => {
       const { id } = req.params;
       assertObjectId(id);
-
-      if (Model.modelName === "Income") {
-        const existing = await Model.findOne(ownerFilter(req, id)).select("billCashbackOfExpenseId");
-        if (!existing) {
-          throw new HttpError(404, "Record not found");
-        }
-        assertMutableIncome(existing);
-      }
+      await assertIncomeCanMutate(Model, req, id);
 
       const result = validateTransactionBody(
         req.body,
@@ -252,14 +271,7 @@ function createTransactionController(Model, allowedCategories, subcategoryMap) {
     delete: asyncHandler(async (req, res) => {
       const { id } = req.params;
       assertObjectId(id);
-
-      if (Model.modelName === "Income") {
-        const existing = await Model.findOne(ownerFilter(req, id)).select("billCashbackOfExpenseId");
-        if (!existing) {
-          throw new HttpError(404, "Record not found");
-        }
-        assertMutableIncome(existing);
-      }
+      await assertIncomeCanMutate(Model, req, id);
 
       const record = await Model.findOneAndDelete({
         ...ownerFilter(req, id),

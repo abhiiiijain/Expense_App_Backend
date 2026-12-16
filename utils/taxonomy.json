@@ -11,7 +11,7 @@
     "Personal",
     "Finance",
     "Family & Social",
-    "Charity & Religion",
+    "Giving",
     "Savings & Investments",
     "Other"
   ],
@@ -21,114 +21,43 @@
     "Investments",
     "Refunds & Cashback",
     "Gifts & Transfers",
-    "Other Income"
+    "Other"
   ],
   "expenseSubcategories": {
-    "Food & Groceries": [
-      "Groceries",
-      "Fruits & Vegetables",
-      "Milk & Dairy",
-      "Sweets & Ice Cream",
-      "Restaurants",
-      "Cafe & Snacks",
-      "Food Delivery"
-    ],
-    "Transport": [
-      "Fuel",
-      "Cab & Auto",
-      "Public Transit",
-      "Train",
-      "Parking",
-      "Vehicle Maintenance"
-    ],
-    "Housing": [
-      "Rent",
-      "Cooking Gas",
-      "Furniture",
-      "Home Maintenance",
-      "Household Items"
-    ],
-    "Bills & Utilities": [
-      "Electricity",
-      "Internet",
-      "Mobile Recharge",
-      "Water & Gas",
-      "DTH & Cable"
-    ],
-    "Shopping": [
-      "Clothes",
-      "Footwear",
-      "Electronics",
-      "Phone & Accessories",
-      "Resale inventory",
-      "Online Shopping",
-      "Delivery",
-      "Home & Decor"
-    ],
-    "Health": [
-      "Medicines",
-      "Doctor & Clinic",
-      "Dental",
-      "Lab & Diagnostics",
-      "Fitness",
-      "Insurance (Health)"
-    ],
-    "Entertainment": [
-      "Movies & Events",
-      "Subscriptions",
-      "Games",
-      "Outing"
-    ],
+    "Food & Groceries": ["Groceries", "Dining out", "Food delivery"],
+    "Transport": ["Fuel", "Rides", "Public transit", "Parking", "Vehicle"],
+    "Housing": ["Rent", "Maintenance", "Household", "Furniture & decor"],
+    "Bills & Utilities": ["Utilities", "Internet & phone", "TV & streaming"],
+    "Shopping": ["Clothing", "Electronics", "Resale inventory", "General"],
+    "Health": ["Medicines", "Healthcare", "Fitness", "Insurance"],
+    "Entertainment": ["Events", "Subscriptions", "Games"],
     "Education & Work": [
-      "Courses",
-      "School Fees",
-      "Books",
-      "Stationery & Printing",
-      "Software & Tools",
-      "Cloud & Hosting",
-      "Office / Co-working"
+      "Education",
+      "Learning",
+      "Books & supplies",
+      "Software & tools",
+      "Workspace"
     ],
-    "Personal": [
-      "Salon & Grooming",
-      "Personal Care",
-      "Laundry"
-    ],
+    "Personal": ["Personal care"],
     "Finance": [
       "Credit Card Payment",
-      "EMI / Loan",
-      "Bank Charges",
-      "Cash Withdrawal",
-      "Wallet & UPI",
-      "Insurance (Life/Other)"
+      "Loans & EMI",
+      "Fees & charges",
+      "Cash",
+      "Digital wallets",
+      "Insurance"
     ],
-    "Family & Social": [
-      "Gifts",
-      "Friends & Relatives",
-      "Donations",
-      "Family Support"
-    ],
-    "Charity & Religion": [
-      "Temple & Gaushala",
-      "Donations"
-    ],
-    "Savings & Investments": [
-      "Savings Transfer",
-      "Mutual Funds",
-      "Stocks",
-      "Fixed Deposit"
-    ],
-    "Other": [
-      "Miscellaneous",
-      "Petty Cash",
-      "Uncategorized"
-    ]
+    "Family & Social": ["Gifts", "Social", "Family support"],
+    "Giving": ["Donations", "Community & faith"],
+    "Savings & Investments": ["Savings", "Mutual Funds", "Stocks", "Deposits"],
+    "Other": ["Miscellaneous", "Uncategorized"]
   },
   "incomeSubcategories": {
-    "Salary": ["Monthly Salary", "Bonus", "Overtime"],
-    "Business & Freelance": ["Freelance", "Client Payment", "Commission", "Orders", "Business Income", "Resale"],
+    "Salary": ["Monthly Salary", "Bonus"],
+    "Business & Freelance": ["Freelance", "Business income", "Commission", "Resale"],
     "Investments": ["Dividends", "Interest", "Capital Gains"],
     "Refunds & Cashback": ["Refund", "Cashback", "Reimbursement"],
-    "Gifts & Transfers": ["Gift Received", "Family Transfer"],
-    "Other Income": ["Rental Income", "Other"]
+    "Gifts & Transfers": ["Gifts", "Transfers", "Investment funding"],
+    "Other": ["Rental", "Miscellaneous"]
   }
 }

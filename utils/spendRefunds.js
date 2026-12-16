@@ -1,9 +1,7 @@
+const { roundMoney } = require("./money");
+
 const REFUND_SUBCATEGORY = "Refund";
 const REFUND_WINDOW_DAYS = 30;
-
-function roundMoney(value) {
-  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-}
 
 function idOf(tx) {
   return String(tx?._id || tx?.id || "");
@@ -17,12 +15,12 @@ function refundRemaining(expense, refunds) {
   const recovered = (refunds || [])
     .filter((refund) => linkedExpenseId(refund) === idOf(expense))
     .reduce((sum, refund) => sum + (Number(refund.amount) || 0), 0);
-  return roundMoney(Math.max(0, (Number(expense.amount) || 0) - recovered));
+  return roundMoney(Math.max(0, (Number(expense.amount) || 0) - recovered)) ?? 0;
 }
 
 function refundCapMessage(remaining) {
   if (remaining <= 0.005) return "This purchase is already fully refunded";
-  return `Refund can't be more than ₹${roundMoney(remaining).toFixed(2)} left on this purchase`;
+  return `Refund can't be more than ₹${(roundMoney(remaining) ?? 0).toFixed(2)} left on this purchase`;
 }
 
 function attachRemaining(records, links, getLinkedId) {
@@ -34,9 +32,10 @@ function attachRemaining(records, links, getLinkedId) {
   }
   return (records || []).map((record) => ({
     ...record,
-    remaining: roundMoney(
-      Math.max(0, (Number(record.amount) || 0) - (recovered[idOf(record)] || 0))
-    ),
+    remaining:
+      roundMoney(
+        Math.max(0, (Number(record.amount) || 0) - (recovered[idOf(record)] || 0))
+      ) ?? 0,
   }));
 }
 

@@ -1,8 +1,7 @@
-const RESALE_INCOME_SUBCATEGORY = "Resale";
+const { roundMoney } = require("./money");
 
-function roundMoney(value) {
-  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-}
+const RESALE_INCOME_SUBCATEGORY = "Resale";
+const CAPITAL_GAINS_SUBCATEGORY = "Capital Gains";
 
 function idOf(tx) {
   return String(tx?._id || tx?.id || "");
@@ -36,13 +35,14 @@ function resaleProfitByIncomeId(lots, sales) {
     const lotId = linkedResaleExpenseId(sale);
     const saleAmt = Number(sale.amount) || 0;
     const cost = Math.min(saleAmt, Math.max(0, remaining[lotId] || 0));
-    remaining[lotId] = roundMoney((remaining[lotId] || 0) - cost);
-    profitById[idOf(sale)] = roundMoney(saleAmt - cost);
+    remaining[lotId] = roundMoney((remaining[lotId] || 0) - cost) ?? 0;
+    profitById[idOf(sale)] = roundMoney(saleAmt - cost) ?? 0;
   }
   return profitById;
 }
 
 module.exports = {
   RESALE_INCOME_SUBCATEGORY,
+  CAPITAL_GAINS_SUBCATEGORY,
   resaleProfitByIncomeId,
 };

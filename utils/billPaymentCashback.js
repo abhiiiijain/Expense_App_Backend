@@ -2,18 +2,11 @@ const Account = require("../models/Account");
 const Income = require("../models/Income");
 const { HttpError } = require("./HttpError");
 const { CARD_PAYMENT_SUBCATEGORY, accountIdOf } = require("./creditCardPayments");
+const { roundMoney } = require("./money");
 
 const BILL_CASHBACK_CATEGORY = "Refunds & Cashback";
 const BILL_CASHBACK_SUBCATEGORY = "Cashback";
 const BILL_CASHBACK_ICON = "💸";
-
-function roundMoney(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) {
-    return null;
-  }
-  return Math.round((num + Number.EPSILON) * 100) / 100;
-}
 
 function parsePaymentCashback(value) {
   if (value === undefined || value === null || value === "") {

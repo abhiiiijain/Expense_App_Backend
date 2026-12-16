@@ -5,11 +5,8 @@ const Income = require("../models/Income");
 const User = require("../models/User");
 const RecurringExpense = require("../models/RecurringExpense");
 const { bumpDataVersion } = require("../utils/dataVersion");
-const {
-  escapeRegex,
-  expenseSubcategories,
-  incomeSubcategories,
-} = require("../utils/recurringEligible");
+const { expenseSubcategories, incomeSubcategories } = require("../utils/recurringEligible");
+const { escapeRegex } = require("../utils/escapeRegex");
 
 /** Match FE getMonthKey (local calendar month). */
 function monthKeyLocal(date) {

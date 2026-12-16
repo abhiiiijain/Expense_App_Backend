@@ -1,7 +1,7 @@
 const ALLOWED_EXPENSE = {
   "Mutual Funds": "Savings & Investments",
   Subscriptions: "Entertainment",
-  "Cloud & Hosting": "Education & Work",
+  "Software & tools": "Education & Work",
 };
 
 const ALLOWED_INCOME = {
@@ -10,10 +10,6 @@ const ALLOWED_INCOME = {
 
 function allowedMap(type) {
   return type === "income" ? ALLOWED_INCOME : ALLOWED_EXPENSE;
-}
-
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function expenseSubcategories() {
@@ -25,10 +21,8 @@ function incomeSubcategories() {
 }
 
 module.exports = {
-  ALLOWED_EXPENSE,
   ALLOWED_INCOME,
   allowedMap,
-  escapeRegex,
   expenseSubcategories,
   incomeSubcategories,
 };

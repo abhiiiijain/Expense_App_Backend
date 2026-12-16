@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-function createTransactionSchema({ includeSubcategoryIndex = true } = {}) {
+function createTransactionSchema() {
   const schema = new mongoose.Schema(
     {
       userId: {
@@ -55,10 +55,7 @@ function createTransactionSchema({ includeSubcategoryIndex = true } = {}) {
 
   schema.index({ userId: 1, date: -1, _id: -1 });
   schema.index({ userId: 1, accountId: 1 });
-  schema.index({ userId: 1, updatedAt: -1 });
-  if (includeSubcategoryIndex) {
-    schema.index({ userId: 1, subcategory: 1 });
-  }
+  schema.index({ userId: 1, subcategory: 1 });
 
   return schema;
 }

@@ -21,13 +21,18 @@ const {
 } = require("../utils/monthBalances");
 const { getCreditBillPaymentStatus } = require("../utils/creditStatement");
 const { CARD_PAYMENT_SUBCATEGORY, paymentSettlesCreditAccount } = require("../utils/creditCardPayments");
-const { RESALE_INVENTORY_SUBCATEGORY } = require("../utils/consumption");
+const {
+  RESALE_INVENTORY_SUBCATEGORY,
+  STOCKS_SUBCATEGORY,
+  SELLABLE_LOT_SUBCATEGORIES,
+} = require("../utils/consumption");
 const { resaleProfitByIncomeId } = require("../utils/resaleSales");
 const {
   REFUND_SUBCATEGORY,
   REFUND_WINDOW_DAYS,
   attachRemaining,
 } = require("../utils/spendRefunds");
+const { escapeRegex } = require("../utils/escapeRegex");
 const { REFUNDABLE_EXPENSE_FILTER } = require("../utils/refundLinkGuard");
 
 function refundExpenseId(row) {
@@ -143,10 +148,6 @@ function spendStatsFromEntries(entries) {
   };
 }
 
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function amountQuery(raw) {
   const q = String(raw || "")
     .trim()
@@ -205,7 +206,9 @@ exports.getSpendingStats = asyncHandler(async (req, res) => {
   const accountId = asObjectId(req.query.accountId);
   const expenseMatch = {
     userId: userObjectId,
-    subcategory: { $nin: [CARD_PAYMENT_SUBCATEGORY, RESALE_INVENTORY_SUBCATEGORY] },
+    subcategory: {
+      $nin: [CARD_PAYMENT_SUBCATEGORY, RESALE_INVENTORY_SUBCATEGORY, STOCKS_SUBCATEGORY],
+    },
   };
   const refundMatch = {
     userId: userObjectId,
@@ -373,21 +376,16 @@ exports.getTransactions = asyncHandler(async (req, res) => {
     refundSince.setUTCDate(refundSince.getUTCDate() - REFUND_WINDOW_DAYS);
     refundSince.setUTCHours(0, 0, 0, 0);
     const userObjectId = new mongoose.Types.ObjectId(userId);
-    const [allExpenses, allIncomes, allTransfers, resaleLots, resaleSales, refundableExpenses, refundLinks] =
-    await Promise.all([
+    const [allExpenses, allIncomes, allTransfers, resaleLots, refundableExpenses] = await Promise.all([
       Expense.find({ userId: userObjectId, date: { $gte: since } }).sort({ date: -1, _id: -1 }).lean(),
       Income.find({ userId: userObjectId, date: { $gte: since } }).sort({ date: -1, _id: -1 }).lean(),
       Transfer.find({ userId: userObjectId, date: { $gte: since } }).sort({ date: -1, _id: -1 }).lean(),
-      Expense.find({ userId: userObjectId, subcategory: RESALE_INVENTORY_SUBCATEGORY })
+      Expense.find({
+        userId: userObjectId,
+        subcategory: { $in: SELLABLE_LOT_SUBCATEGORIES },
+      })
         .select("title amount date accountId category subcategory icon")
         .sort({ date: -1, _id: -1 })
-        .lean(),
-      Income.find({
-        userId: userObjectId,
-        resaleOfExpenseId: { $exists: true, $ne: null },
-      })
-        .select("amount date resaleOfExpenseId")
-        .sort({ date: 1, _id: 1 })
         .lean(),
       Expense.find({
         userId: userObjectId,
@@ -398,13 +396,41 @@ exports.getTransactions = asyncHandler(async (req, res) => {
         .select("title amount date accountId category subcategory icon")
         .sort({ date: -1, _id: -1 })
         .lean(),
-      Income.find({
-        userId: userObjectId,
-        subcategory: REFUND_SUBCATEGORY,
-        refundOfExpenseId: { $exists: true, $ne: null },
-      })
-        .select("amount refundOfExpenseId")
-        .lean(),
+    ]);
+
+    const lotIds = resaleLots.map((lot) => lot._id).filter(Boolean);
+    // Only need refund links for in-window refundable rows + period expenses (remaining + net spend).
+    const periodExpenseIds = allExpenses
+      .filter((tx) => inPeriod(tx, monthKey, accountCycle))
+      .map((row) => row._id)
+      .filter(Boolean);
+    const refundExpenseIds = [
+      ...new Set(
+        [...periodExpenseIds, ...refundableExpenses.map((row) => row._id)]
+          .filter(Boolean)
+          .map(String)
+      ),
+    ].map((id) => new mongoose.Types.ObjectId(id));
+
+    const [resaleSales, refundLinks] = await Promise.all([
+      lotIds.length
+        ? Income.find({
+            userId: userObjectId,
+            resaleOfExpenseId: { $in: lotIds },
+          })
+            .select("amount date resaleOfExpenseId")
+            .sort({ date: 1, _id: 1 })
+            .lean()
+        : [],
+      refundExpenseIds.length
+        ? Income.find({
+            userId: userObjectId,
+            subcategory: REFUND_SUBCATEGORY,
+            refundOfExpenseId: { $in: refundExpenseIds },
+          })
+            .select("amount refundOfExpenseId")
+            .lean()
+        : [],
     ]);
     const resaleProfitById = resaleProfitByIncomeId(resaleLots, resaleSales);
     const lotsWithRemaining = attachRemaining(resaleLots, resaleSales, (sale) =>

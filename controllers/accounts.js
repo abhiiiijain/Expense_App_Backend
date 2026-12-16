@@ -6,7 +6,8 @@ const User = require("../models/User");
 const { HttpError } = require("../utils/HttpError");
 const { bumpDataVersion } = require("../utils/dataVersion");
 const asyncHandler = require("../middleware/asyncHandler");
-const { parseOpeningBalance, parseCreditCycle, roundMoney } = require("../utils/validation");
+const { parseOpeningBalance, parseCreditCycle } = require("../utils/validation");
+const { roundMoney } = require("../utils/money");
 const {
   CARD_PAYMENT_SUBCATEGORY,
   cardPaymentsToward,
@@ -123,12 +124,6 @@ async function loadAccountsWithBalances(userId) {
 }
 
 exports.loadAccountsWithBalances = loadAccountsWithBalances;
-
-exports.listAccounts = asyncHandler(async (req, res) => {
-  await ensureDefaultAccount(req.userId);
-  const payload = await loadAccountsWithBalances(req.userId);
-  return res.status(200).json(payload);
-});
 
 exports.createAccount = asyncHandler(async (req, res) => {
   const name = String(req.body.name || "").trim();

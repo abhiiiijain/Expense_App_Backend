@@ -4,7 +4,7 @@ const {
   paymentSettlesCreditAccount,
 } = require("./creditCardPayments");
 const { getPeriodMonthKey, shiftMonthKey, inGraceWindow } = require("./period");
-const { roundMoney } = require("./validation");
+const { roundMoney } = require("./money");
 
 function emptyActivity() {
   return { income: 0, expense: 0, transferOut: 0, transferIn: 0, cardPayment: 0 };
